@@ -14,10 +14,9 @@ class User(db.Model):
     name = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
-    role = db.Column(db.String(10), nullable=False, default="user")  # admin | staff | user
+    role = db.Column(db.String(10), nullable=False, default="user")
     contact = db.Column(db.String(20))
-    status = db.Column(db.String(12), nullable=False, default="active")  # active | blacklisted | inactive
-    # staff-only profile fields
+    status = db.Column(db.String(12), nullable=False, default="active")
     experience_years = db.Column(db.Integer)
     specialization = db.Column(db.String(150))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -47,18 +46,18 @@ class Trek(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
     location = db.Column(db.String(120), nullable=False)
-    difficulty = db.Column(db.String(10), nullable=False)  # Easy | Moderate | Hard
+    difficulty = db.Column(db.String(10), nullable=False)
     duration_days = db.Column(db.Integer, nullable=False)
     total_slots = db.Column(db.Integer, nullable=False, default=10)
     available_slots = db.Column(db.Integer, nullable=False, default=10)
     staff_id = db.Column(db.Integer, db.ForeignKey("users.id"))
-    status = db.Column(db.String(12), nullable=False, default="Pending")  # Pending|Approved|Open|Closed|Ongoing|Completed
+    status = db.Column(db.String(12), nullable=False, default="Pending")
     start_date = db.Column(db.Date, nullable=False)
     end_date = db.Column(db.Date, nullable=False)
     price = db.Column(db.Float, default=0)
     altitude_m = db.Column(db.Integer)
     description = db.Column(db.Text)
-    instructions = db.Column(db.Text)  # packing list / meeting point, included in reminders
+    instructions = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     staff = db.relationship("User", backref="assigned_treks", foreign_keys=[staff_id])
@@ -84,15 +83,14 @@ class Booking(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     trek_id = db.Column(db.Integer, db.ForeignKey("treks.id"), nullable=False)
     booking_date = db.Column(db.DateTime, default=datetime.utcnow)
-    status = db.Column(db.String(12), nullable=False, default="Booked")  # Booked | Cancelled | Completed
-    payment_status = db.Column(db.String(12), default="Pending")  # Pending | Paid | Refunded
+    status = db.Column(db.String(12), nullable=False, default="Booked")
+    payment_status = db.Column(db.String(12), default="Pending")
     amount = db.Column(db.Float, default=0)
     cancelled_at = db.Column(db.DateTime)
 
     user = db.relationship("User", backref="bookings")
     trek = db.relationship("Trek", backref="bookings")
 
-    # Database-level guard against duplicate bookings: one live booking per user per trek.
     __table_args__ = (
         Index("uq_active_booking", "user_id", "trek_id", unique=True,
               sqlite_where=text("status = 'Booked'")),
@@ -121,7 +119,7 @@ class Notification(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     message = db.Column(db.String(300), nullable=False)
-    kind = db.Column(db.String(20), default="info")  # info | success | warning
+    kind = db.Column(db.String(20), default="info")
     is_read = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -136,7 +134,7 @@ class ExportJob(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
-    status = db.Column(db.String(10), default="Pending")  # Pending | Done | Failed
+    status = db.Column(db.String(10), default="Pending")
     file_path = db.Column(db.String(300))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

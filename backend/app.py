@@ -9,7 +9,7 @@ FRONTEND_DIST = os.path.join(os.path.dirname(BASE_DIR), "frontend", "dist")
 
 def create_admin():
     """The one and only admin is created in code - there is no admin registration."""
-    from backend.models import User
+    from models import User
     if not User.query.filter_by(role="admin").first():
         admin = User(name=Config.ADMIN_NAME, email=Config.ADMIN_EMAIL, role="admin", status="active")
         admin.set_password(Config.ADMIN_PASSWORD)
@@ -27,12 +27,12 @@ def create_app():
     register_routes(app)
 
     with app.app_context():
-        import backend.models as models  
+        import models
         db.create_all()  
         create_admin()
 
     @app.after_request
-    def cors(resp):  # lets the Vue dev server call the API directly if the proxy is not used
+    def cors(resp):
         resp.headers["Access-Control-Allow-Origin"] = "*"
         resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
         resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
@@ -52,7 +52,6 @@ def create_app():
         db.session.rollback()
         return jsonify({"error": "Something went wrong on the server"}), 500
 
-    # Serve the built Vue app (npm run build) from Flask for a one-process demo.
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")
     def spa(path):
