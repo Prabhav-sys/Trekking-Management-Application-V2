@@ -9,7 +9,6 @@ bp = Blueprint("staff", __name__, url_prefix="/api/staff")
 
 
 def _my_trek(trek_id):
-    """Only the staff member assigned to a trek may manage it."""
     trek = db.session.get(Trek, trek_id)
     if not trek:
         return None, err("Trek not found", 404)
@@ -43,7 +42,6 @@ def trek_detail(trek_id):
 @bp.put("/treks/<int:trek_id>")
 @auth_required("staff")
 def update_trek(trek_id):
-    """Staff may change slots and toggle Open / Closed (only on treks assigned to them)."""
     trek, error = _my_trek(trek_id)
     if error:
         return error
@@ -114,7 +112,7 @@ def remove_participant(trek_id, booking_id):
         return err("Active booking not found", 404)
     if trek.status in ("Ongoing", "Completed"):
         return err("Participants cannot be removed once the trek has started")
-    b.status, b.payment_status = "Cancelled", "Refunded"
+    b.status = "Cancelled"
     trek.available_slots += 1
     notify(b.user_id, f"Your booking for '{trek.name}' was cancelled by the trek staff.", "warning")
     db.session.commit()

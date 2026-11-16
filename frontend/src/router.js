@@ -11,7 +11,6 @@ const routes = [
   { path: '/admin/staff', component: () => import('./components/admin/AdminPeople.vue'), props: { kind: 'staff' }, meta: { role: 'admin' } },
   { path: '/admin/users', component: () => import('./components/admin/AdminPeople.vue'), props: { kind: 'users' }, meta: { role: 'admin' } },
   { path: '/admin/bookings', component: () => import('./components/admin/AdminBookings.vue'), meta: { role: 'admin' } },
-  { path: '/admin/search', component: () => import('./components/admin/AdminSearch.vue'), meta: { role: 'admin' } },
   { path: '/admin/reports', component: () => import('./components/admin/AdminReports.vue'), meta: { role: 'admin' } },
 
   { path: '/staff', component: () => import('./components/staff/StaffDashboard.vue'), meta: { role: 'staff' } },
@@ -22,8 +21,8 @@ const routes = [
   { path: '/treks/:id', component: () => import('./components/user/TrekDetail.vue'), meta: { role: 'user' } },
   { path: '/bookings', component: () => import('./components/user/MyBookings.vue'), meta: { role: 'user' } },
   { path: '/history', component: () => import('./components/user/History.vue'), meta: { role: 'user' } },
+  { path: '/profile', component: () => import('./components/Profile.vue'), meta: { role: 'user' } },
 
-  { path: '/profile', component: () => import('./components/Profile.vue'), meta: { role: '*' } },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 

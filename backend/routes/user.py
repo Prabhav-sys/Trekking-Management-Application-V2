@@ -16,7 +16,6 @@ VISIBLE = ("Approved", "Open", "Closed")
 
 
 def _cached_json(key, builder):
-    """Return JSON from Redis if present (X-Cache: HIT) else build, store, return (X-Cache: MISS)."""
     data = cache_get(key)
     hit = data is not None
     if not hit:
@@ -30,7 +29,6 @@ def _cached_json(key, builder):
 @bp.get("/treks")
 @auth_required()
 def browse_treks():
-    """Search + filter. Cached per query string and invalidated on any trek/booking change."""
     a = request.args
     key = "treks:list:" + "&".join(f"{k}={a.get(k, '')}" for k in
                                    ("q", "difficulty", "location", "min_days", "max_days", "status"))
@@ -87,8 +85,7 @@ def book(trek_id):
     if taken.rowcount == 0:
         db.session.rollback()
         return err("Sorry, no slots left for this trek", 409)
-    booking = Booking(user_id=g.user.id, trek_id=trek.id, amount=trek.price or 0,
-                      payment_status="Paid" if trek.price else "Free")
+    booking = Booking(user_id=g.user.id, trek_id=trek.id)
     db.session.add(booking)
     notify(g.user.id, f"Booking confirmed for '{trek.name}' starting {trek.start_date:%d %b %Y}.", "success")
     try:
@@ -118,7 +115,6 @@ def cancel(booking_id):
     if b.trek.status in ("Ongoing", "Completed"):
         return err("This trek has already started", 409)
     b.status, b.cancelled_at = "Cancelled", datetime.utcnow()
-    b.payment_status = "Refunded" if b.payment_status == "Paid" else b.payment_status
     b.trek.available_slots += 1
     notify(g.user.id, f"Your booking for '{b.trek.name}' has been cancelled.", "warning")
     db.session.commit()
@@ -129,7 +125,6 @@ def cancel(booking_id):
 @bp.get("/history")
 @auth_required("user")
 def history():
-    """Completed and cancelled treks (the user's trekking history)."""
     rows = (Booking.query.filter(Booking.user_id == g.user.id, Booking.status.in_(["Completed", "Cancelled"]))
             .order_by(Booking.booking_date.desc()).all())
     return jsonify([b.to_dict() for b in rows])
@@ -150,7 +145,6 @@ def dashboard():
 @bp.post("/export")
 @auth_required("user")
 def start_export():
-    """Async job: build the CSV in the background and notify the user when it is ready."""
     job = ExportJob(user_id=g.user.id)
     db.session.add(job)
     db.session.commit()

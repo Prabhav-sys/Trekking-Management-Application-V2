@@ -7,7 +7,6 @@ from extensions import db
 
 
 class User(db.Model):
-    """Unified user model: the `role` column separates admin / staff / user."""
     __tablename__ = "users"
 
     id = db.Column(db.Integer, primary_key=True)
@@ -54,7 +53,6 @@ class Trek(db.Model):
     status = db.Column(db.String(12), nullable=False, default="Pending")
     start_date = db.Column(db.Date, nullable=False)
     end_date = db.Column(db.Date, nullable=False)
-    price = db.Column(db.Float, default=0)
     altitude_m = db.Column(db.Integer)
     description = db.Column(db.Text)
     instructions = db.Column(db.Text)
@@ -71,7 +69,7 @@ class Trek(db.Model):
             "staff_id": self.staff_id, "staff_name": self.staff.name if self.staff else None,
             "status": self.status,
             "start_date": self.start_date.isoformat(), "end_date": self.end_date.isoformat(),
-            "price": self.price, "altitude_m": self.altitude_m,
+            "altitude_m": self.altitude_m,
             "description": self.description, "instructions": self.instructions,
         }
 
@@ -84,8 +82,6 @@ class Booking(db.Model):
     trek_id = db.Column(db.Integer, db.ForeignKey("treks.id"), nullable=False)
     booking_date = db.Column(db.DateTime, default=datetime.utcnow)
     status = db.Column(db.String(12), nullable=False, default="Booked")
-    payment_status = db.Column(db.String(12), default="Pending")
-    amount = db.Column(db.Float, default=0)
     cancelled_at = db.Column(db.DateTime)
 
     user = db.relationship("User", backref="bookings")
@@ -107,13 +103,12 @@ class Booking(db.Model):
             "difficulty": t.difficulty, "trek_status": t.status,
             "start_date": t.start_date.isoformat(), "end_date": t.end_date.isoformat(),
             "booking_date": self.booking_date.strftime("%Y-%m-%d %H:%M"),
-            "status": self.status, "payment_status": self.payment_status, "amount": self.amount,
+            "status": self.status,
             "completed_on": t.end_date.isoformat() if self.status == "Completed" else None,
         }
 
 
 class Notification(db.Model):
-    """In-app alerts: booking confirmation, export finished, reminders..."""
     __tablename__ = "notifications"
 
     id = db.Column(db.Integer, primary_key=True)
@@ -129,7 +124,6 @@ class Notification(db.Model):
 
 
 class ExportJob(db.Model):
-    """Tracks the user-triggered CSV export (async job)."""
     __tablename__ = "export_jobs"
 
     id = db.Column(db.Integer, primary_key=True)

@@ -67,7 +67,6 @@ def report_preview():
 @bp.post("/report/send")
 @auth_required("admin")
 def report_send():
-    """Manually trigger the monthly report job (the scheduled one runs on the 1st)."""
     d = request.get_json(silent=True) or {}
     year, month = d.get("year"), d.get("month")
     if redis_available():
@@ -80,7 +79,6 @@ def report_send():
 
 
 def _clean_trek(d, trek=None):
-    """Validate trek payload. Returns (values_dict, error_message)."""
     get = lambda k: d.get(k, getattr(trek, k, None) if trek else None)
     name, location = (get("name") or "").strip(), (get("location") or "").strip()
     if len(name) < 3:
@@ -91,23 +89,31 @@ def _clean_trek(d, trek=None):
         return None, "Difficulty must be Easy, Moderate or Hard"
     try:
         duration, slots = int(get("duration_days")), int(get("total_slots"))
-        price = float(get("price") or 0)
     except (TypeError, ValueError):
-        return None, "Duration, slots and price must be numbers"
+        return None, "Duration and slots must be numbers"
     if duration < 1 or duration > 60:
         return None, "Duration must be between 1 and 60 days"
-    if slots < 1 or price < 0:
-        return None, "Slots must be at least 1 and price cannot be negative"
+    if slots < 1:
+        return None, "Slots must be at least 1"
     start = parse_date(get("start_date")) if isinstance(get("start_date"), str) else get("start_date")
     if not start:
         return None, "A valid start date is required"
     status = get("status") or "Pending"
     if status not in TREK_STATUSES:
         return None, "Invalid status"
-    values = dict(name=name, location=location, difficulty=get("difficulty"), duration_days=duration,
-                  total_slots=slots, price=price, start_date=start, end_date=start + timedelta(days=duration - 1),
-                  status=status, altitude_m=get("altitude_m") or None,
-                  description=get("description"), instructions=get("instructions"))
+    values = dict(
+        name=name,
+        location=location,
+        difficulty=get("difficulty"),
+        duration_days=duration,
+        total_slots=slots,
+        start_date=start,
+        end_date=start + timedelta(days=duration - 1),
+        status=status,
+        altitude_m=get("altitude_m") or None,
+        description=get("description"),
+        instructions=get("instructions"),
+    )
     return values, None
 
 
@@ -204,8 +210,7 @@ def delete_trek(trek_id):
     db.session.delete(trek)
     db.session.commit()
     cache_clear_treks()
-    return jsonify({"message": "Trek removed"})
-
+    return jsonify({"message": "Trek deleted"})
 
 @bp.get("/staff")
 @auth_required("admin")
@@ -215,49 +220,60 @@ def list_staff():
     if q:
         like = f"%{q}%"
         query = query.filter(or_(User.name.ilike(like), User.email.ilike(like)))
-    return jsonify([s.to_dict() for s in query.order_by(User.id).all()])
+    return jsonify([u.to_dict() for u in query.order_by(User.id.desc()).all()])
 
 
 @bp.post("/staff")
 @auth_required("admin")
 def create_staff():
     d = request.get_json(silent=True) or {}
-    name, email = (d.get("name") or "").strip(), (d.get("email") or "").strip().lower()
+    name = (d.get("name") or "").strip()
+    email = (d.get("email") or "").strip().lower()
+    contact = (d.get("contact") or "").strip()
+    password = d.get("password") or ""
     if len(name) < 2:
         return err("Name must be at least 2 characters")
     if not valid_email(email):
         return err("Enter a valid email address")
-    if len(d.get("password") or "") < 6:
-        return err("Password must be at least 6 characters")
-    if d.get("contact") and not valid_contact(d["contact"]):
+    if contact and not valid_contact(contact):
         return err("Enter a valid contact number")
+    if len(password) < 6:
+        return err("Password must be at least 6 characters")
     if User.query.filter_by(email=email).first():
         return err("An account with this email already exists", 409)
-    staff = User(name=name, email=email, role="staff", contact=d.get("contact"),
-                 experience_years=int(d.get("experience_years") or 0),
-                 specialization=d.get("specialization"), status="active")
-    staff.set_password(d["password"])
+    staff = User(
+        name=name,
+        email=email,
+        contact=contact,
+        role="staff",
+        status="active",
+        experience_years=int(d.get("experience_years") or 0),
+        specialization=(d.get("specialization") or "").strip(),
+    )
+    staff.set_password(password)
     db.session.add(staff)
     db.session.commit()
     return jsonify(staff.to_dict()), 201
 
-
 @bp.put("/staff/<int:staff_id>")
 @auth_required("admin")
 def update_staff(staff_id):
-    staff = db.session.get(User, staff_id)
-    if not staff or staff.role != "staff":
+    staff = User.query.filter_by(id=staff_id, role="staff").first()
+    if not staff:
         return err("Staff member not found", 404)
     d = request.get_json(silent=True) or {}
-    if len((d.get("name") or staff.name).strip()) < 2:
-        return err("Name must be at least 2 characters")
-    staff.name = (d.get("name") or staff.name).strip()
-    if d.get("contact") and not valid_contact(d["contact"]):
-        return err("Enter a valid contact number")
-    staff.contact = d.get("contact", staff.contact)
-    staff.specialization = d.get("specialization", staff.specialization)
-    if d.get("experience_years") not in (None, ""):
-        staff.experience_years = int(d["experience_years"])
+    if "name" in d:
+        if len((d["name"] or "").strip()) < 2:
+            return err("Name must be at least 2 characters")
+    staff.name = d["name"].strip()
+    if "contact" in d:
+        if d["contact"] and not valid_contact(d["contact"]):
+            return err("Enter a valid contact number")
+        staff.contact = (d["contact"] or "").strip()
+    if "experience_years" in d:
+        staff.experience_years = int(d["experience_years"] or 0)
+    if "specialization" in d:
+        staff.specialization = (d["specialization"] or "").strip()
     if d.get("password"):
         if len(d["password"]) < 6:
             return err("Password must be at least 6 characters")
@@ -269,15 +285,15 @@ def update_staff(staff_id):
 @bp.delete("/staff/<int:staff_id>")
 @auth_required("admin")
 def delete_staff(staff_id):
-    staff = db.session.get(User, staff_id)
-    if not staff or staff.role != "staff":
+    staff = User.query.filter_by(id=staff_id, role="staff").first()
+    if not staff:
         return err("Staff member not found", 404)
-    for trek in staff.assigned_treks:
-        trek.staff_id = None
+    for t in Trek.query.filter_by(staff_id=staff.id).all():
+        t.staff_id = None
     db.session.delete(staff)
     db.session.commit()
     cache_clear_treks()
-    return jsonify({"message": "Staff member removed"})
+    return jsonify({"message": "Staff removed"})
 
 
 @bp.get("/users")
@@ -287,46 +303,30 @@ def list_users():
     query = User.query.filter_by(role="user")
     if q:
         like = f"%{q}%"
-        query = query.filter(or_(User.name.ilike(like), User.email.ilike(like), User.contact.ilike(like)))
-    return jsonify([u.to_dict() for u in query.order_by(User.id).all()])
+        query = query.filter(or_(User.name.ilike(like), User.email.ilike(like)))
+    return jsonify([u.to_dict() for u in query.order_by(User.id.desc()).all()])
 
 
 @bp.put("/users/<int:user_id>/status")
 @auth_required("admin")
-def set_status(user_id):
-    """Activate / deactivate / blacklist a trekker or staff member."""
-    target = db.session.get(User, user_id)
-    if not target or target.role == "admin":
+def update_user_status(user_id):
+    user = db.session.get(User, user_id)
+    if not user or user.role == "admin":
         return err("User not found", 404)
     status = (request.get_json(silent=True) or {}).get("status")
     if status not in ("active", "inactive", "blacklisted"):
-        return err("Status must be active, inactive or blacklisted")
-    target.status = status
+        return err("Invalid status")
+    user.status = status
     db.session.commit()
-    return jsonify(target.to_dict())
+    return jsonify(user.to_dict())
 
 
 @bp.get("/bookings")
 @auth_required("admin")
-def all_bookings():
-    q, status = (request.args.get("q") or "").strip(), request.args.get("status")
+def list_bookings():
+    q = (request.args.get("q") or "").strip()
     query = Booking.query.join(User).join(Trek)
     if q:
         like = f"%{q}%"
         query = query.filter(or_(User.name.ilike(like), User.email.ilike(like), Trek.name.ilike(like)))
-    if status:
-        query = query.filter(Booking.status == status)
     return jsonify([b.to_dict() for b in query.order_by(Booking.booking_date.desc()).all()])
-
-
-@bp.get("/search")
-@auth_required("admin")
-def search():
-    q = (request.args.get("q") or "").strip()
-    if not q:
-        return jsonify({"users": [], "staff": [], "treks": []})
-    like = f"%{q}%"
-    person = lambda role: [u.to_dict() for u in User.query.filter(
-        User.role == role, or_(User.name.ilike(like), User.email.ilike(like))).limit(20)]
-    treks = Trek.query.filter(or_(Trek.name.ilike(like), Trek.location.ilike(like))).limit(20)
-    return jsonify({"users": person("user"), "staff": person("staff"), "treks": [t.to_dict() for t in treks]})

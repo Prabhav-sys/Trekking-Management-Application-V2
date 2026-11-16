@@ -1,5 +1,3 @@
-"""Business logic shared by the API routes and the Celery tasks:
-email / Google Chat delivery, daily reminders, monthly report, CSV export."""
 import csv
 import json
 import os
@@ -18,7 +16,6 @@ from models import Booking, ExportJob, Trek, User, notify
 
 
 def send_email(to, subject, html):
-    """Send through SMTP if configured, otherwise save the mail in backend/outbox/."""
     if Config.SMTP_HOST:
         msg = MIMEMultipart("alternative")
         msg["Subject"], msg["From"], msg["To"] = subject, Config.MAIL_FROM, to
@@ -38,7 +35,6 @@ def send_email(to, subject, html):
 
 
 def send_gchat(text):
-    """Post a message to a Google Chat webhook (skipped when no webhook is configured)."""
     if not Config.GCHAT_WEBHOOK_URL:
         return False
     req = urllib.request.Request(
@@ -108,23 +104,49 @@ def report_data(year, month):
 
 
 def render_report_html(d):
-    pop = "".join(f"<tr><td>{p['name']}</td><td style='text-align:right'>{p['bookings']}</td></tr>"
-                  for p in d["popular_treks"]) or "<tr><td colspan=2>No bookings this month</td></tr>"
-    conducted = "".join(f"<tr><td>{c['name']}</td><td>{c['location']}</td><td>{c['start_date']}</td>"
-                        f"<td style='text-align:right'>{c['participants']}</td></tr>"
-                        for c in d["conducted_list"]) or "<tr><td colspan=4>None</td></tr>"
+    pop = "".join(
+        f"<tr><td>{p['name']}</td><td style='text-align:right'>{p['bookings']}</td></tr>"
+        for p in d["popular_treks"]
+    ) or "<tr><td colspan='2'>No bookings this month</td></tr>"
+
+    conducted = "".join(
+        f"<tr><td>{c['name']}</td><td>{c['location']}</td><td>{c['start_date']}</td>"
+        f"<td style='text-align:right'>{c['participants']}</td></tr>"
+        for c in d["conducted_list"]
+    ) or "<tr><td colspan='4'>None</td></tr>"
+
     box = "display:inline-block;margin:6px;padding:14px 22px;background:#f1f5ee;border-radius:10px;text-align:center"
-    return f"""<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#1f2a24">
-<h1 style="color:#2f5d46">Monthly Trekking Report - {d['month']}</h1>
-<div><span style="{box}"><b style="font-size:26px">{d['treks_conducted']}</b><br>Treks conducted</span>
-<span style="{box}"><b style="font-size:26px">{d['users_participated']}</b><br>Users participated</span>
-<span style="{box}"><b style="font-size:26px">{d['new_bookings']}</b><br>New bookings</span>
-<span style="{box}"><b style="font-size:26px">{d['cancellations']}</b><br>Cancellations</span></div>
-<h3>Popular treks</h3><table width="100%" cellpadding="6" border="1" style="border-collapse:collapse">
-<tr style="background:#2f5d46;color:#fff"><th align="left">Trek</th><th align="right">Bookings</th></tr>{pop}</table>
-<h3>Treks conducted</h3><table width="100%" cellpadding="6" border="1" style="border-collapse:collapse">
-<tr style="background:#2f5d46;color:#fff"><th align="left">Trek</th><th align="left">Location</th><th align="left">Start</th><th align="right">Trekkers</th></tr>{conducted}</table>
-</div>"""
+
+    return f"""
+    <div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#1f2a24">
+      <h1 style="color:#2f5d46">Monthly Trekking Report - {d['month']}</h1>
+      <div>
+        <span style="{box}"><b style="font-size:26px">{d['treks_conducted']}</b><br>Treks conducted</span>
+        <span style="{box}"><b style="font-size:26px">{d['users_participated']}</b><br>Users participated</span>
+        <span style="{box}"><b style="font-size:26px">{d['new_bookings']}</b><br>New bookings</span>
+        <span style="{box}"><b style="font-size:26px">{d['cancellations']}</b><br>Cancellations</span>
+      </div>
+      <h3>Popular treks</h3>
+      <table width="100%" cellpadding="6" border="1" style="border-collapse:collapse">
+        <tr style="background:#2f5d46;color:#fff">
+          <th align="left">Trek</th>
+          <th align="right">Bookings</th>
+        </tr>
+        {pop}
+      </table>
+      <h3>Treks conducted</h3>
+      <table width="100%" cellpadding="6" border="1" style="border-collapse:collapse">
+        <tr style="background:#2f5d46;color:#fff">
+          <th align="left">Trek</th>
+          <th align="left">Location</th>
+          <th align="left">Start</th>
+          <th align="right">Trekkers</th>
+        </tr>
+        {conducted}
+      </table>
+    </div>
+    """
+
 
 
 def send_monthly_report(year=None, month=None):
@@ -151,10 +173,10 @@ def export_booking_history(job_id):
         with open(path, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["User ID", "Booking ID", "Trek Name", "Location", "Difficulty", "Booking Status",
-                        "Payment Status", "Booking Date", "Trek Start Date", "Trek End Date"])
+                        "Booking Date", "Trek Start Date", "Trek End Date"])
             for b in rows:
                 w.writerow([b.user_id, b.id, b.trek.name, b.trek.location, b.trek.difficulty, b.status,
-                            b.payment_status, b.booking_date.strftime("%Y-%m-%d"),
+                            b.booking_date.strftime("%Y-%m-%d"),
                             b.trek.start_date, b.trek.end_date])
         job.status, job.file_path = "Done", path
         notify(job.user_id, "Your trekking history CSV is ready to download.", "success")
@@ -162,4 +184,3 @@ def export_booking_history(job_id):
         job.status = "Failed"
         notify(job.user_id, f"Export failed: {exc}", "warning")
     db.session.commit()
-    return job.status
