@@ -44,7 +44,7 @@ python app.py
 ```bash
 cd backend
 python3 -m pip install -r requirements.txt
-python3 -m celery -A tasks worker --loglevel=info
+python3 -m celery -A tasks worker --loglevel=info -P solo
 ```
 
 If you installed the backend dependencies in WSL in step 2, you can skip the `pip install` here.
